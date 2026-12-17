@@ -33,21 +33,36 @@ def Version1Decoding(ByteString:bytes, password:str):
     # Changing values
     passwordByte = password.encode("utf-8")
     intRounds = int.from_bytes(bytes=rounds, byteorder="big")
+
+    # Gets key and splits it into both parts
     fullKey = hashlib.pbkdf2_hmac(hash_name="sha512", password=passwordByte, salt=salt, iterations=intRounds)
     aesKey = fullKey[0:32]
     hmacKey = fullKey[32:len(fullKey)]
 
+    # Verifies HMAC
     hmacReference =  hmac.new(key=hmacKey, msg=ByteString[:-32], digestmod=hashlib.sha256).digest()
     if not hmac.compare_digest(hmacReference,hmac_sig):
         raise ValueError("Bad passphrase/corrupted file")
 
+    # Decrypting payload
     cipher = Cipher(algorithm=algorithms.AES(aesKey),mode=modes.CTR(iv))
     decryptor = cipher.decryptor()
     decryptedJSON = decryptor.update(payload) + decryptor.finalize()
 
+    # Convert to a list of dictionaries of each room
     allKeys = json.loads(decryptedJSON)
 
     return allKeys
+
+# Searching algorithm to go through all sessionIDs and finding corresponding sessionIDs for RoomIDs in desiredRooms set.
+def RoomIDSearch(sessions:list, rooms:set):
+    desiredSessions = []
+    for session in sessions:
+        roomID = session["room_id"]
+        if roomID in rooms:
+            desiredSessions.append(session)
+
+    return desiredSessions
 
 def main():
     # Gets the path of the file containing the key
@@ -59,18 +74,18 @@ def main():
     newPassword = input("New password if desired(leave blank if using old password): ")
 
     # Gets all room wanted to be decrypted keys for
-    listOfRooms = {}
+    desiredRooms = set()
 
     getInput = True
 
     while getInput:
-        RoomID = input("Desired RoomID(Leave blank if nothing else): ")
+        RoomID = input("Desired RoomID(Leave blank if nothing else, leave fully blank if just want to swap passphrase): ").strip()
         if RoomID == "":
             getInput = False
         else:
-            listOfRooms[RoomID] = ""
+            desiredRooms.add(RoomID)
 
-    # print(listOfRooms)
+    # print(desiredRooms)
 
     decoded = ReadAndConvert(keyPath)
 
@@ -83,8 +98,12 @@ def main():
 
     if version == b"\x01":
         allKeys = Version1Decoding(decoded,password)
+        if len(desiredRooms) == 0:
+            desiredSessions = allKeys
+        else:
+            desiredSessions = RoomIDSearch(allKeys, desiredRooms)
 
-        print(allKeys)
+        print(desiredSessions)
 
 if __name__ == "__main__":
     main()
