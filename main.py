@@ -5,6 +5,8 @@ import hashlib
 import hmac
 import json
 import os
+from datetime import datetime
+import textwrap
 
 def ReadAndConvert(keyPath:Path):
     # Gets all line inside that key file
@@ -21,6 +23,30 @@ def ReadAndConvert(keyPath:Path):
     decoded = base64.b64decode(fullString+"="*(-len(fullString)%4))
 
     return decoded
+
+def ConvertAndWrite(ciphertext):
+
+    # Create exports folder
+    Path("exports").mkdir(exist_ok=True)
+    timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    filename = "exports/" + timestamp + ".txt"
+
+    # Convert to base 64
+    encoded = base64.b64encode(ciphertext)
+    encoded = encoded.rstrip(b"=").decode("ascii")
+
+    # Convert encoded into 64 character lengths strings
+    allLines = ["-----BEGIN MEGOLM SESSION DATA-----"]
+
+    payload = textwrap.wrap(encoded,width=64)
+    allLines = allLines + payload
+
+    allLines.append("-----END MEGOLM SESSION DATA-----")
+
+    # Writing
+    with open(filename, "x", encoding="utf-8") as f:
+        for line in allLines:
+            f.write(line+"\n")
 
 # Decoding
 def Version1Decoding(ByteString:bytes, password:str):
@@ -122,8 +148,6 @@ def main():
         else:
             desiredRooms.add(RoomID)
 
-    # print(desiredRooms)
-
     decoded = ReadAndConvert(keyPath)
 
     # Format
@@ -140,9 +164,8 @@ def main():
         else:
             desiredSessions = RoomIDSearch(allKeys, desiredRooms)
 
-        print(desiredSessions)
-
-        final
+        ciphertext = Version1Encoding(desiredSessions, newPassword)
+        ConvertAndWrite(ciphertext)
 
 if __name__ == "__main__":
     main()
