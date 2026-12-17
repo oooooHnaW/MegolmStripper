@@ -4,6 +4,7 @@ from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 import hashlib
 import hmac
 import json
+import os
 
 def ReadAndConvert(keyPath:Path):
     # Gets all line inside that key file
@@ -54,6 +55,40 @@ def Version1Decoding(ByteString:bytes, password:str):
 
     return allKeys
 
+# Encoding algorithm
+def Version1Encoding(payload:list, password:str):
+    # Initialisation
+    jsonFile = json.dumps(payload)
+    iv = os.urandom(16)
+    salt = os.urandom(16)
+    rounds = 500000
+    version = b"\x01"
+
+    # IV fixing to follow specifications
+    iv = bytearray(iv)
+    iv[8] &= 0x7F
+    iv = bytes(iv)
+
+    # Creating the key
+    passphrase = password.encode("utf-8")
+    fullKey = hashlib.pbkdf2_hmac(hash_name="sha512", password=passphrase,salt=salt, iterations=rounds, dklen=64)
+    aesKey = fullKey[0:32]
+    hmacKey = fullKey[32:len(fullKey)]
+
+    # Encrypting JSON
+    JSONByteString = jsonFile.encode("utf-8")
+    cipher = Cipher(algorithm=algorithms.AES(aesKey),mode=modes.CTR(iv))
+    encryptor = cipher.encryptor()
+    encryptedJSON = encryptor.update(JSONByteString) + encryptor.finalize()
+
+    HMACVerify = version + salt + iv + rounds.to_bytes(length=4, byteorder="big") + encryptedJSON
+
+    # Creating HMAC
+    hmac_sig = hmac.new(key=hmacKey, msg=HMACVerify, digestmod=hashlib.sha256).digest()
+    finalCiphertext = HMACVerify + hmac_sig
+
+    return finalCiphertext
+
 # Searching algorithm to go through all sessionIDs and finding corresponding sessionIDs for RoomIDs in desiredRooms set.
 def RoomIDSearch(sessions:list, rooms:set):
     desiredSessions = []
@@ -72,6 +107,8 @@ def main():
     # Passphrase needed to decrypt key and encrypt later on
     password = input("Passphrase entered: ")
     newPassword = input("New password if desired(leave blank if using old password): ")
+    if len(newPassword) == 0:
+        newPassword = password
 
     # Gets all room wanted to be decrypted keys for
     desiredRooms = set()
@@ -104,6 +141,8 @@ def main():
             desiredSessions = RoomIDSearch(allKeys, desiredRooms)
 
         print(desiredSessions)
+
+        final
 
 if __name__ == "__main__":
     main()
