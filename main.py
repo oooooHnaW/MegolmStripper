@@ -7,6 +7,7 @@ import json
 import os
 from datetime import datetime
 import textwrap
+from getpass import getpass
 
 def ReadAndConvert(keyPath:Path):
     # Gets all line inside that key file
@@ -24,12 +25,12 @@ def ReadAndConvert(keyPath:Path):
 
     return decoded
 
-def ConvertAndWrite(ciphertext):
+def ConvertAndWrite(ciphertext:bytes, name:str):
 
     # Create exports folder
     Path("exports").mkdir(exist_ok=True)
     timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-    filename = "exports/" + timestamp + ".txt"
+    filename = "exports/" + name + "-" + timestamp + ".txt"
 
     # Convert to base 64
     encoded = base64.b64encode(ciphertext)
@@ -129,10 +130,11 @@ def main():
     # Gets the path of the file containing the key
     keyPath = input("File path: ")
     keyPath = Path(keyPath)
+    fileName = keyPath.stem
 
     # Passphrase needed to decrypt key and encrypt later on
-    password = input("Passphrase entered: ")
-    newPassword = input("New password if desired(leave blank if using old password): ")
+    password = getpass("Passphrase entered: ")
+    newPassword = getpass("New password if desired(leave blank if using old password): ")
     if len(newPassword) == 0:
         newPassword = password
 
@@ -142,11 +144,13 @@ def main():
     getInput = True
 
     while getInput:
-        RoomID = input("Desired RoomID(Leave blank if nothing else, leave fully blank if just want to swap passphrase): ").strip()
-        if RoomID == "":
+        RoomID = input("Desired RoomID(s) - Check documentation for accepted formats (Leave blank if nothing else, leave fully blank if just want to swap passphrase): ").split()
+        RoomIDs = set(RoomID)
+
+        if len(RoomIDs) == 0:
             getInput = False
         else:
-            desiredRooms.add(RoomID)
+            desiredRooms.update(RoomIDs)
 
     decoded = ReadAndConvert(keyPath)
 
@@ -165,7 +169,9 @@ def main():
             desiredSessions = RoomIDSearch(allKeys, desiredRooms)
 
         ciphertext = Version1Encoding(desiredSessions, newPassword)
-        ConvertAndWrite(ciphertext)
+        ConvertAndWrite(ciphertext, name=fileName)
+    else:
+        raise ValueError(f"Undefined version: {version}")
 
 if __name__ == "__main__":
     main()
